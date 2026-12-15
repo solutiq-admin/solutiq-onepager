@@ -262,3 +262,9 @@ hero-link {
     align-items: flex-start;
   }
 }
+
+/* reCAPTCHA v3 badge: hidden; the required disclosure sits under the contact form's Send button.
+   visibility, not display:none, which breaks v3. */
+.grecaptcha-badge {
+  visibility: hidden;
+}

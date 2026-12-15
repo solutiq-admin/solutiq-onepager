@@ -6,7 +6,10 @@ type ContactPayload = {
   email: string;
   organisation?: string;
   message: string;
+  recaptchaToken: string;
 };
+
+const GENERIC_ERROR = "Something didn't send. Try again, or email hello@solutiq.africa.";
 
 const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -25,6 +28,7 @@ export async function POST(request: NextRequest) {
     const email = typeof body.email === "string" ? body.email.trim() : "";
     const organisation = typeof body.organisation === "string" ? body.organisation.trim() : "";
     const message = typeof body.message === "string" ? body.message.trim() : "";
+    const recaptchaToken = typeof body.recaptchaToken === "string" ? body.recaptchaToken : "";
 
     if (!name) {
       return NextResponse.json(
@@ -47,15 +51,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const recaptchaSecret = process.env.RECAPTCHA_SECRET_KEY;
     const resendApiKey = process.env.RESEND_API_KEY;
     const contactToEmail = process.env.CONTACT_TO_EMAIL;
 
-    if (!resendApiKey || !contactToEmail) {
-      console.error("Missing RESEND_API_KEY or CONTACT_TO_EMAIL env configuration");
+    if (!recaptchaSecret || !resendApiKey || !contactToEmail) {
+      console.error("Missing RECAPTCHA_SECRET_KEY, RESEND_API_KEY or CONTACT_TO_EMAIL env configuration");
       return NextResponse.json(
-        { success: false, error: "Something didn't send. Try again, or email hello@solutiq.africa." },
+        { success: false, error: GENERIC_ERROR },
         { status: 500 }
       );
+    }
+
+    if (!recaptchaToken) {
+      return NextResponse.json({ success: false, error: GENERIC_ERROR }, { status: 400 });
+    }
+
+    const verifyResponse = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+      method: "POST",
+      body: new URLSearchParams({ secret: recaptchaSecret, response: recaptchaToken }),
+    });
+    const verdict = (await verifyResponse.json().catch(() => null)) as
+      | { success?: boolean; action?: string; score?: number }
+      | null;
+
+    if (!verdict?.success || verdict.action !== "contact" || (verdict.score ?? 0) < 0.5) {
+      console.warn("Contact reCAPTCHA check failed", { score: verdict?.score ?? null });
+      return NextResponse.json({ success: false, error: GENERIC_ERROR }, { status: 400 });
     }
 
     const resend = new Resend(resendApiKey);
@@ -71,7 +93,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Contact submission failed", error);
     return NextResponse.json(
-      { success: false, error: "Something didn't send. Try again, or email hello@solutiq.africa." },
+      { success: false, error: GENERIC_ERROR },
       { status: 500 }
     );
   }
