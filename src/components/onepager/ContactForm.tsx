@@ -1,6 +1,22 @@
 "use client";
 
+import Script from "next/script";
 import { FormEvent, ReactNode, useState } from "react";
+
+type Grecaptcha = {
+  ready: (callback: () => void) => void;
+  execute: (siteKey: string, options: { action: string }) => Promise<string>;
+};
+
+const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
+
+// Fetched at submit time: tokens expire after two minutes.
+const getRecaptchaToken = () =>
+  new Promise<string>((resolve, reject) => {
+    const grecaptcha = (window as unknown as { grecaptcha?: Grecaptcha }).grecaptcha;
+    if (!grecaptcha || !RECAPTCHA_SITE_KEY) return reject(new Error("reCAPTCHA unavailable"));
+    grecaptcha.ready(() => grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: "contact" }).then(resolve, reject));
+  });
 
 type ContactFormData = {
   name: string;
@@ -52,6 +68,7 @@ export default function ContactForm() {
 
     setSubmitting(true);
     try {
+      const recaptchaToken = await getRecaptchaToken();
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -60,6 +77,7 @@ export default function ContactForm() {
           email: formData.email.trim(),
           organisation: formData.organisation.trim(),
           message: formData.message.trim(),
+          recaptchaToken,
         }),
       });
 
@@ -72,7 +90,7 @@ export default function ContactForm() {
 
       setSubmitted(true);
     } catch {
-      setFieldErrors({ _server: "Something didn't send. Try again." });
+      setFieldErrors({ _server: "Something didn't send. Try again, or email hello@solutiq.africa." });
     } finally {
       setSubmitting(false);
     }
@@ -80,6 +98,10 @@ export default function ContactForm() {
 
   return (
     <section id="contact" style={{ background: "#000000" }}>
+      <Script
+        src={`https://www.google.com/recaptcha/api.js?render=${RECAPTCHA_SITE_KEY}`}
+        strategy="afterInteractive"
+      />
       <div className="mx-auto grid max-w-[1280px] px-6 pt-16 pb-20 sm:px-12 sm:pt-24 sm:pb-[112px] md:grid-cols-2">
 
         {/* Left panel */}
@@ -186,6 +208,18 @@ export default function ContactForm() {
                   {submitting ? "Sending…" : "Send"}
                 </button>
               </div>
+
+              <p className="mt-5 text-[12px] leading-[1.6] text-[#B3AFAE]">
+                This site is protected by reCAPTCHA and the Google{" "}
+                <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="underline transition-colors hover:text-white">
+                  Privacy Policy
+                </a>{" "}
+                and{" "}
+                <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer" className="underline transition-colors hover:text-white">
+                  Terms of Service
+                </a>{" "}
+                apply.
+              </p>
             </form>
           )}
         </div>
