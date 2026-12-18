@@ -8,6 +8,7 @@ type Grecaptcha = {
   execute: (siteKey: string, options: { action: string }) => Promise<string>;
 };
 
+// Must keep the NEXT_PUBLIC_ prefix: this runs in the browser, which only receives NEXT_PUBLIC_* vars.
 const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
 
 // Fetched at submit time: tokens expire after two minutes.
@@ -89,7 +90,9 @@ export default function ContactForm() {
       }
 
       setSubmitted(true);
-    } catch {
+    } catch (err) {
+      // Dev only: production keeps the console clean of internal errors.
+      if (process.env.NODE_ENV !== "production") console.error("Contact form failed before reaching /api/contact", err);
       setFieldErrors({ _server: "Something didn't send. Try again, or email hello@solutiq.africa." });
     } finally {
       setSubmitting(false);
