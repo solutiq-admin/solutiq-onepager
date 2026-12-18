@@ -56,7 +56,15 @@ export async function POST(request: NextRequest) {
     const contactToEmail = process.env.CONTACT_TO_EMAIL;
 
     if (!recaptchaSecret || !resendApiKey || !contactToEmail) {
-      console.error("Missing RECAPTCHA_SECRET_KEY, RESEND_API_KEY or CONTACT_TO_EMAIL env configuration");
+      // Names only, never values.
+      const missing = Object.entries({
+        RECAPTCHA_SECRET_KEY: recaptchaSecret,
+        RESEND_API_KEY: resendApiKey,
+        CONTACT_TO_EMAIL: contactToEmail,
+      })
+        .filter(([, value]) => !value)
+        .map(([key]) => key);
+      console.error(`Contact form env configuration missing: ${missing.join(", ")}`);
       return NextResponse.json(
         { success: false, error: GENERIC_ERROR },
         { status: 500 }
@@ -82,12 +90,18 @@ export async function POST(request: NextRequest) {
 
     const resend = new Resend(resendApiKey);
 
-    await resend.emails.send({
+    // Resend reports failures in `error` rather than throwing.
+    const { error: sendError } = await resend.emails.send({
       from: "SOLUTIQ <no-reply@solutiq.africa>",
       to: [contactToEmail],
       subject: `New enquiry from solutiq.africa — ${name}`,
       text: `Name: ${name}\nEmail: ${email}\nOrganisation: ${organisation || "Not provided"}\nMessage: ${message}`,
     });
+
+    if (sendError) {
+      console.error("Contact email send failed", { name: sendError.name, message: sendError.message });
+      return NextResponse.json({ success: false, error: GENERIC_ERROR }, { status: 502 });
+    }
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
